@@ -71,6 +71,16 @@ The pattern throughout is **skills talk, the CLI writes**. Judgment happens in y
 session; a `forge` command is what actually touches the record. That is why ids and statuses
 stay consistent without anyone remembering to make them so.
 
+## Change task phases
+
+Set the phase of one or more existing tasks without moving them between status sections.
+
+```sh
+forge task phase TASK-001 TASK-002 --to "0.35 · Implementation QA"
+```
+
+Use distinct task IDs. If any ID is missing or ambiguous, Forge leaves the whole ledger unchanged.
+
 ## What is not here
 
 Publishing a frozen version to a URL a stakeholder can open, the PIN gate in front of it,

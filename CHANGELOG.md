@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 — 2026-12-23
+
+- Use `forge task phase TASK-001 TASK-002 --to "0.35 · Implementation QA"` to assign or replace a phase in one write. Tasks keep their section, status and other fields. Unknown, ambiguous or repeated IDs cancel the batch.
+- The ledger parser now preserves middle dots in phase names while still recognizing adjacent fields such as `status` and `opened`.
+
+The CLI, format and scenarios packages move together to 0.3.0. The Design Record format stays at 0.2.
+
 ## 0.2.0 — 2026-11-08
 
 The first full sync of the packages with their source since 0.1.0; 0.1.1 and 0.1.2 carried only focused fixes.

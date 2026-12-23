@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { allEntries, parseConcept, parseTodos } from "@forgedesign/format";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openTaskLedger, readTaskCounts } from "../src/task-ledger.js";
+import { openTaskLedger, readTaskCounts, setTaskPhases } from "../src/task-ledger.js";
 
 let root: string;
 
@@ -23,6 +23,55 @@ async function write(relPath: string, content: string): Promise<void> {
 
 const V02_LEDGER =
   "---\ntype: Task Ledger\ntitle: Todos\n---\n## Todo\n\n- [ ] TASK-001 Existing\n  status: todo\n\n## Doing\n\n## Done\n\n## Deferred\n";
+
+describe("forge task phase", () => {
+  const file = "record/todos.md";
+  const before = V02_LEDGER.replace(
+    "## Deferred\n",
+    "## Deferred\n- [ ] TASK-002 Later\n  status: deferred · opened: 2026-12-01\n  phase: 0.32.0 · Visual QA\n  notes: keep this\n",
+  );
+  const read = () => fs.readFile(path.join(root, file), "utf8");
+
+  beforeEach(async () => {
+    await write("forge.json", JSON.stringify({ formatVersion: "0.2", recordRoot: "record" }));
+    await write(file, before);
+  });
+
+  it.each(["\n", "\r\n"])(
+    "adds and replaces phases across sections with %j endings",
+    async (eol) => {
+      await write(file, before.replaceAll("\n", eol));
+      const ids = ["TASK-002", "TASK-001"];
+      const phase = "0.35 · Implementation QA";
+      expect((await setTaskPhases(root, ids, phase)).changed).toBe(2);
+      expect(await read()).toBe(
+        before
+          .replace("  status: todo", `  status: todo\n  phase: ${phase}`)
+          .replace("0.32.0 · Visual QA", phase)
+          .replaceAll("\n", eol),
+      );
+      expect((await setTaskPhases(root, ids, phase)).changed).toBe(0);
+    },
+  );
+
+  it("refuses the entire batch when a target is missing or ambiguous", async () => {
+    const ids = ["TASK-001", "TASK-003"];
+    await expect(setTaskPhases(root, ids, "Next")).rejects.toThrow(/TASK-003.*not found/);
+    expect(await read()).toBe(before);
+    const ambiguous = `${before}- [ ] TASK-003 A\n- [ ] TASK-003 B\n`;
+    await write(file, ambiguous);
+    await expect(setTaskPhases(root, ids, "Next")).rejects.toThrow(/TASK-003.*ambiguous/);
+    expect(await read()).toBe(ambiguous);
+  });
+
+  it("refuses blank phases, extra fields, line breaks and repeated targets", async () => {
+    for (const phase of ["  ", "QA · status: done", "QA\n## Done", "QA\r"]) {
+      await expect(setTaskPhases(root, ["TASK-001"], phase)).rejects.toThrow(/phase/);
+    }
+    await expect(setTaskPhases(root, ["TASK-001", "TASK-001"], "QA")).rejects.toThrow(/distinct/);
+    expect(await read()).toBe(before);
+  });
+});
 
 describe("openTaskLedger", () => {
   it("writes a TASK-### into the record's ledger, preserving its frontmatter", async () => {

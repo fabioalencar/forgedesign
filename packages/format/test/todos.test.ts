@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findEntry } from "../src/ledger.js";
+import { findEntry, setEntryField } from "../src/ledger.js";
 import {
   addTask,
   buildTaskEntry,
@@ -22,6 +22,16 @@ const FIXTURE = `## Doing
 `;
 
 describe("round-trip", () => {
+  it("keeps a middle dot in the phase while preserving adjacent fields", () => {
+    const text = FIXTURE.replace("status: doing", "status: doing · phase: 0.32 · Visual QA");
+    const doc = parseTodos(text);
+    const entry = findEntry(doc, "TASK-042")!.entry;
+    expect(taskView(entry).phase).toBe("0.32 · Visual QA");
+    setEntryField(entry, "phase", "0.35 · Implementation QA");
+    expect(taskView(entry).phase).toBe("0.35 · Implementation QA");
+    expect(serializeTodos(doc)).toBe(text.replace("0.32 · Visual QA", "0.35 · Implementation QA"));
+  });
+
   it("is byte-identical for well-formed input", () => {
     expect(serializeTodos(parseTodos(FIXTURE))).toBe(FIXTURE);
   });
