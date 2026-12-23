@@ -12,6 +12,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import {
   addTask,
+  allEntries,
   entriesInSection,
   findTask,
   type LedgerDocument,
@@ -21,10 +22,12 @@ import {
   parseTodos,
   serializeTodos,
   setBody,
+  setEntryField,
   type TaskSection,
 } from "@forgedesign/format";
 import { writeFileAtomic } from "./atomic-write.js";
 import { bundleRootOf } from "./bundle-index.js";
+import { CliError } from "./cli-error.js";
 import { withRepoLock } from "./file-lock.js";
 import { todayIsoDate } from "./freezes.js";
 /** One layout is written (DDR-095); the union is kept so callers still name it. */
@@ -137,6 +140,48 @@ export async function saveLedgerAdditions(
 
 /** The lock every writer of the task ledger takes, the dashboard's included (TASK-548). */
 export const LEDGER_LOCK = "todos";
+
+/** Resolve the whole selection under the board's lock and publish at most one edit. */
+export async function setTaskPhases(root: string, ids: string[], name: string) {
+  const phase = name.trim();
+  if (!phase || /[\r\n]|·\s*[A-Za-z][\w-]*:/.test(name)) {
+    throw new CliError("forge task phase: supply one nonempty phase without extra ledger fields");
+  }
+  if (!ids.length || ids.some((id) => !/^TASK-\d+$/.test(id)) || new Set(ids).size !== ids.length) {
+    throw new CliError("forge task phase: supply distinct task IDs such as TASK-001");
+  }
+  const recordRoot = await bundleRootOf(root);
+  const missing =
+    "forge task phase: no task ledger found — run `forge init` or `forge upgrade` first";
+  if (recordRoot === null) throw new CliError(missing);
+  const relPath = path.join(recordRoot, "todos.md");
+  const abs = path.join(root, relPath);
+  return withRepoLock(root, LEDGER_LOCK, async () => {
+    const current = await readIfExists(abs);
+    if (current === null) throw new CliError(missing);
+    const text = current.replaceAll("\r\n", "\n");
+    const doc = parseTodos(parseConcept("todos.md", text).body);
+    const entries = allEntries(doc);
+    let changed = 0;
+    for (const id of ids) {
+      const matches = entries.filter((entry) => entry.id === id);
+      if (matches.length !== 1) {
+        throw new CliError(
+          `forge task phase: ${id} ${matches.length ? "is ambiguous" : "was not found"} in ${relPath}`,
+        );
+      }
+      const entry = matches[0]!;
+      if (entry.fields.phase === phase) continue;
+      setEntryField(entry, "phase", phase);
+      changed++;
+    }
+    if (changed) {
+      const next = setBody(text, serializeTodos(doc));
+      await writeFileAtomic(abs, current.includes("\r\n") ? next.replaceAll("\n", "\r\n") : next);
+    }
+    return { changed, relPath };
+  });
+}
 
 /**
  * A writer for the bundle ledger, or null when this repo has none. An older

@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { CliError } from "../cli-error.js";
 import { addRecordQuestion, isQuestionStatus, QUESTION_STATUSES } from "../questions.js";
-import { openTaskLedger } from "../task-ledger.js";
+import { openTaskLedger, setTaskPhases } from "../task-ledger.js";
 
 export function registerQuestionCommand(program: Command): void {
   program
@@ -38,6 +38,16 @@ export function registerQuestionCommand(program: Command): void {
 
 export function registerTaskCommand(program: Command): void {
   const task = program.command("task").description("the task ledger (spec/format.md §5)");
+
+  task
+    .command("phase")
+    .argument("<ids...>", "one or more task IDs, e.g. TASK-001 TASK-002")
+    .requiredOption("--to <name>", "new phase name")
+    .description("set a phase for existing tasks together, keeping their current statuses")
+    .action(async (ids: string[], opts: { to: string }) => {
+      const { changed, relPath } = await setTaskPhases(process.cwd(), ids, opts.to);
+      console.log(`forge task phase: updated ${changed} of ${ids.length} in ${relPath}`);
+    });
 
   task
     .command("add")

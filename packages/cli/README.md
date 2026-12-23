@@ -11,6 +11,16 @@ npm install -g @forgedesign/cli
 Node 20 or later. Atlassian's `@forge/cli` also installs a `forge` binary; with both
 installed, whichever came last answers.
 
+## Change task phases
+
+Set the phase of one or more existing tasks without moving them between status sections.
+
+```sh
+forge task phase TASK-001 TASK-002 --to "0.35 · Implementation QA"
+```
+
+Use distinct task IDs. If any ID is missing or ambiguous, Forge leaves the whole ledger unchanged.
+
 ## The loop
 
 Everything here runs in your repository, with no account:

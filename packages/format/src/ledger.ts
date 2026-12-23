@@ -58,6 +58,9 @@ const PLAIN_ENTRY_RE = /^- (.*)$/;
 /** continuation line: indented, belongs to the entry above (incl. nested bullets) */
 const CONTINUATION_RE = /^\s+\S/;
 const FIELD_RE = /^([A-Za-z][\w-]*):\s?(.*)$/;
+// A phase like "0.35 · Implementation QA" contains a literal middle dot.
+// Only a following field name starts a new segment on a continuation line.
+const FIELD_SEPARATOR = /·(?=\s*[A-Za-z][\w-]*:)/;
 const LEADING_DATE_RE = /^—\s*(\d{4}-\d{2}-\d{2})\s*/;
 // An em dash separates the id from whatever follows it, whether that is a date
 // (`— 2026-07-18 · source: …`) or a plain identity (`— Returning customer`).
@@ -99,7 +102,7 @@ function parseContinuationFields(lines: string[]): Record<string, string> {
   for (const line of lines) {
     const trimmedLine = line.trim();
     let matchedAny = false;
-    for (const segment of trimmedLine.split(/\s*·\s*/)) {
+    for (const segment of trimmedLine.split(FIELD_SEPARATOR)) {
       const match = FIELD_RE.exec(segment.trim());
       if (match?.[1] !== undefined) {
         fields[match[1]] = (match[2] ?? "").trim();
@@ -315,23 +318,21 @@ function reprojectEntry(entry: LedgerEntry): void {
  * exist yet is appended as a new continuation line after the last field line.
  */
 export function setEntryField(entry: LedgerEntry, key: string, value: string): void {
-  const fieldRe = /^([A-Za-z][\w-]*):\s?/;
-  const replaceInLine = (line: string): string | null => {
-    const segments = line.split(/\s*·\s*/);
-    const index = segments.findIndex((segment) => {
-      const m = fieldRe.exec(segment.trim());
-      return m?.[1] === key;
-    });
-    if (index === -1) return null;
-    const indent = line.match(/^\s*/)?.[0] ?? "";
-    segments[index] = `${key}: ${value}`;
-    return indent + segments.map((s) => s.trim()).join(" · ");
+  const replaceInLine = (line: string, header: boolean): string | null => {
+    const segments = line.split(header ? /·/ : FIELD_SEPARATOR);
+    for (const [index, segment] of segments.entries()) {
+      const match = /^(\s*([A-Za-z][\w-]*):\s*).*?(\s*)$/.exec(segment);
+      if (match?.[2] !== key) continue;
+      segments[index] = `${match[1]}${value}${match[3]}`;
+      return segments.join("·");
+    }
+    return null;
   };
 
   // Continuation lines first (task/feedback status), then the header line
   // (question status lives inline after the date).
   for (let i = entry.lines.length - 1; i >= 0; i--) {
-    const replaced = replaceInLine(entry.lines[i]!);
+    const replaced = replaceInLine(entry.lines[i]!, i === 0);
     if (replaced !== null) {
       entry.lines[i] = replaced;
       reprojectEntry(entry);
